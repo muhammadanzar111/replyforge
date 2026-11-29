@@ -62,7 +62,10 @@ async def lifespan(app: FastAPI):
             "error": str(e)[:500],
         })
         # #endregion
-        raise
+        # Keep dashboard and non-AI routes available if Gemini credentials or
+        # the embedding provider are temporarily unavailable.
+        for org_id in TENANTS:
+            VECTOR_INDEX[org_id] = []
     yield
 
 
@@ -187,6 +190,11 @@ def handle_whatsapp_webhook(payload: IncomingWebhookMessage):
             "traceback": traceback.format_exc()[-1500:],
         })
         # #endregion
+        if isinstance(e, RuntimeError) and "GEMINI_API_KEY is not configured" in str(e):
+            raise HTTPException(
+                status_code=503,
+                detail="AI processing is unavailable: GEMINI_API_KEY is not configured on the server.",
+            ) from e
         raise HTTPException(status_code=502, detail=f"Agent pipeline failed: {type(e).__name__}") from e
 
     triage = result["triage"]

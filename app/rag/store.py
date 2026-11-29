@@ -1,18 +1,33 @@
 import os
+from threading import Lock
 import numpy as np
 from google import genai
 from dotenv import load_dotenv
 from app.tenants.registry import TENANTS
 
 load_dotenv()
-client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+_client: genai.Client | None = None
+_client_lock = Lock()
+
+
+def _get_client() -> genai.Client:
+    """Create the Gemini client only when a feature needs it."""
+    global _client
+    if _client is None:
+        api_key = os.getenv("GEMINI_API_KEY")
+        if not api_key:
+            raise RuntimeError("GEMINI_API_KEY is not configured")
+        with _client_lock:
+            if _client is None:
+                _client = genai.Client(api_key=api_key)
+    return _client
 
 # In-memory isolated vector store: { org_id: [(doc_text, embedding_vector), ...] }
 VECTOR_INDEX: dict[str, list[tuple[str, np.ndarray]]] = {}
 
 
 def embed_text(text: str) -> np.ndarray:
-    res = client.models.embed_content(
+    res = _get_client().models.embed_content(
         model="gemini-embedding-001",
         contents=text,
     )

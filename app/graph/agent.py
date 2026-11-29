@@ -15,7 +15,21 @@ from app.tenants.registry import get_tenant
 from app.rag.store import retrieve_org_context
 
 load_dotenv()
-client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+_gemini_client: genai.Client | None = None
+_gemini_client_lock = Lock()
+
+
+def _get_gemini_client() -> genai.Client:
+    """Defer client construction so missing deployment secrets do not break app import."""
+    global _gemini_client
+    if _gemini_client is None:
+        api_key = os.getenv("GEMINI_API_KEY")
+        if not api_key:
+            raise RuntimeError("GEMINI_API_KEY is not configured")
+        with _gemini_client_lock:
+            if _gemini_client is None:
+                _gemini_client = genai.Client(api_key=api_key)
+    return _gemini_client
 
 # Prefer configured model, then capacity-friendly lite, then newer flash variants.
 GEMINI_MODEL_CANDIDATES = [
@@ -79,7 +93,7 @@ def _generate_content_resilient(*, contents: str, config: types.GenerateContentC
                     "model": model, "attempt": attempt,
                 })
                 # #endregion
-                response = client.models.generate_content(
+                response = _get_gemini_client().models.generate_content(
                     model=model,
                     contents=contents,
                     config=config,

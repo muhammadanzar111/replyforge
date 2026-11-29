@@ -97,6 +97,13 @@ Open:
 - **Ops dashboard** → [http://127.0.0.1:8000/](http://127.0.0.1:8000/)  
 - **Swagger** → [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)  
 
+### Deploying on Vercel
+
+Vercel detects the FastAPI app in `app/main.py`. Add `GEMINI_API_KEY` in the
+Vercel project's Environment Variables for each environment you deploy
+(Production, Preview, and/or Development), then redeploy. The dashboard can
+load without the key, but AI message processing requires it.
+
 ---
 
 ## API surface
