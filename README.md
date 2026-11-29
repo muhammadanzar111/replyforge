@@ -4,9 +4,9 @@
 
 ## Dashboard screenshots
 
-| Human-in-the-Loop escalation | Multi-tenant organization switcher |
+| Auto-reply FAQ | Human-in-the-Loop escalation |
 | --- | --- |
-| ![HITL escalation queue](docs/screenshots/02-human-in-the-loop-escalation.png) | ![Organization dropdown](docs/screenshots/03-multi-tenant-onboarding.png) |
+| ![FAQ auto-reply](docs/screenshots/01-auto-reply-faq.png) | ![HITL escalation queue](docs/screenshots/02-human-in-the-loop-escalation.png) |
 
 Built with **FastAPI**, **LangGraph**, **Pydantic**, and the **Google GenAI** SDK (`gemini-embedding-001` + Gemini Flash for triage/drafting).
 

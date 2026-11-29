@@ -60,12 +60,33 @@
     }
     .modal-backdrop { background: rgba(15, 28, 23, 0.45); backdrop-filter: blur(4px); }
     @media (min-width: 1024px) {
-      html { font-size: 14px; }
+      /* Use a little more of the compact 90% look at 100% browser zoom. */
+      body { zoom: 0.8; }
+      /* Keep the compact type scale that fits without desktop page scrolling. */
+      html { font-size: 13px; }
+      body > div:first-of-type {
+        padding-top: 12px !important;
+        padding-bottom: 12px !important;
+      }
+      body > div:first-of-type > header { margin-bottom: 12px !important; }
+      body > div:first-of-type > .grid { row-gap: 10px !important; }
+      body > div:first-of-type > .grid > section:last-child { gap: 10px !important; }
+      body > div:first-of-type > .grid > section:last-child > div { padding: 12px !important; }
       .dashboard-chat {
-        height: min(420px, calc(100vh - 280px));
-        min-height: 320px;
+        /* Let the chat stretch to the right column's full height, using the
+           otherwise blank space below it without increasing page height. */
+        height: auto;
+        min-height: 460px;
       }
       .dashboard-chat #chatThread { min-height: 0; }
+    }
+    @media (max-width: 1023px) {
+      .dashboard-chat {
+        min-height: 500px;
+      }
+      .dashboard-chat #chatThread {
+        min-height: 210px;
+      }
     }
   </style>
 </head>
@@ -131,7 +152,7 @@
             </div>
             <span id="hitlCount" class="font-mono text-sm bg-warn/10 text-warn px-2.5 py-1 rounded-lg">0</span>
           </div>
-          <div id="hitlList" class="wa-scroll max-h-[280px] space-y-3 overflow-y-auto sm:max-h-[320px] lg:max-h-[140px]"></div>
+          <div id="hitlList" class="wa-scroll max-h-[280px] space-y-3 overflow-y-auto sm:max-h-[320px] lg:max-h-[320px]"></div>
         </div>
 
         <div class="rounded-2xl border border-black/5 bg-white p-4 shadow-soft lg:p-3.5">
