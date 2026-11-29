@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ReplyForge — Live Ops Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"DM Sans"', 'system-ui', 'sans-serif'],
+            mono: ['"IBM Plex Mono"', 'ui-monospace', 'monospace'],
+          },
+          colors: {
+            ink: '#0f1c17',
+            mist: '#eef4f0',
+            leaf: '#128c7e',
+            leafdark: '#075e54',
+            chat: '#dcf8c6',
+            panel: '#f7faf8',
+            warn: '#c45c26',
+            soft: '#9eb0a7',
+          },
+          boxShadow: {
+            soft: '0 10px 40px rgba(15, 28, 23, 0.08)',
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    :root { color-scheme: light; }
+    body {
+      background:
+        radial-gradient(1200px 600px at 10% -10%, rgba(18, 140, 126, 0.16), transparent 55%),
+        radial-gradient(900px 500px at 100% 0%, rgba(196, 92, 38, 0.08), transparent 50%),
+        linear-gradient(180deg, #f4f7f5 0%, #e8eee9 100%);
+      min-height: 100vh;
+    }
+    .wa-scroll::-webkit-scrollbar { width: 8px; }
+    .wa-scroll::-webkit-scrollbar-thumb { background: #c5d4cc; border-radius: 999px; }
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .rise { animation: rise 0.45s ease-out both; }
+    .rise-delay-1 { animation-delay: 0.08s; }
+    .rise-delay-2 { animation-delay: 0.16s; }
+    .pulse-dot {
+      animation: pulse 1.6s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 0.35; transform: scale(0.9); }
+      50% { opacity: 1; transform: scale(1.05); }
+    }
+    .modal-backdrop { background: rgba(15, 28, 23, 0.45); backdrop-filter: blur(4px); }
+    @media (min-width: 1024px) {
+      html { font-size: 14px; }
+      .dashboard-chat {
+        height: min(420px, calc(100vh - 280px));
+        min-height: 320px;
+      }
+      .dashboard-chat #chatThread { min-height: 0; }
+    }
+  </style>
+</head>
+<body class="font-sans text-ink antialiased">
+  <div class="mx-auto max-w-[1400px] px-3 py-4 sm:px-6 sm:py-6 lg:py-7">
+    <!-- Header -->
+    <header class="rise relative z-50 overflow-visible flex flex-col xl:flex-row xl:items-end xl:justify-between gap-4 mb-5 sm:mb-6">
+      <div>
+        <p class="text-leaf font-semibold tracking-[0.18em] uppercase text-xs mb-2">REPLYFORGE</p>
+        <h1 class="text-3xl sm:text-4xl font-bold tracking-tight text-ink">ReplyForge — Live Ops Dashboard</h1>
+        <p class="mt-2 text-soft max-w-xl">White-label multi-tenant WhatsApp support — simulate chats, onboard orgs, and approve HITL escalations.</p>
+      </div>
+      <div class="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:gap-3 xl:w-auto">
+        <div id="orgDropdown" class="relative z-[9999] w-full overflow-visible sm:w-auto">
+          <button id="orgDropdownTrigger" type="button" aria-haspopup="listbox" aria-expanded="false" class="inline-flex w-full min-w-0 items-center justify-between gap-4 rounded-xl border border-black/10 bg-white px-4 py-2.5 text-left text-sm font-semibold shadow-sm hover:border-leaf/40 focus:outline-none focus:ring-2 focus:ring-leaf/40 sm:min-w-[280px]">
+            <span id="selectedOrgLabel">Acme Cloud Solutions (acme_saas)</span>
+            <svg class="h-4 w-4 shrink-0 text-soft transition-transform" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.22 7.47a.75.75 0 0 1 1.06 0L10 11.19l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 8.53a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" /></svg>
+          </button>
+          <div id="orgDropdownMenu" role="listbox" aria-label="Organizations" class="absolute left-0 top-full z-[9999] mt-1.5 hidden max-h-72 w-full overflow-y-auto rounded-xl border border-gray-200 bg-white p-1 shadow-xl sm:min-w-[280px]"></div>
+        </div>
+        <button id="openOnboard" class="w-full rounded-xl bg-leafdark px-4 py-2.5 text-sm font-semibold text-white shadow-soft transition hover:bg-ink sm:w-auto sm:flex-none">Onboard Org</button>
+      </div>
+    </header>
+
+    <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      <!-- Chat simulator -->
+      <section class="dashboard-chat lg:col-span-7 rise rise-delay-1 flex min-h-[420px] flex-col overflow-hidden rounded-2xl border border-black/5 bg-white shadow-soft lg:min-h-0">
+        <div class="flex items-center justify-between bg-leafdark px-4 py-3.5 text-white sm:px-5 sm:py-4">
+          <div class="flex items-center gap-3">
+            <div class="h-10 w-10 rounded-full bg-white/15 flex items-center justify-center font-semibold">AI</div>
+            <div>
+              <p class="font-semibold leading-tight" id="chatOrgName">Acme Cloud Solutions</p>
+              <p class="text-xs text-white/70 flex items-center gap-1.5"><span class="pulse-dot inline-block h-1.5 w-1.5 rounded-full bg-emerald-300"></span> WhatsApp simulator · live pipeline</p>
+            </div>
+          </div>
+          <span id="routeBadge" class="text-[11px] font-mono uppercase tracking-wide px-2.5 py-1 rounded-md bg-white/10">idle</span>
+        </div>
+
+        <div id="chatThread" class="wa-scroll min-h-0 flex-1 overflow-y-auto px-4 py-5 space-y-3 bg-[#ece5dd]" style="background-image:url('data:image/svg+xml,%3Csvg width=\"60\" height=\"60\" xmlns=\"http://www.w3.org/2000/svg\"%3E%3Cpath d=\"M0 0h60v60H0z\" fill=\"%23ece5dd\"/%3E%3Cpath d=\"M10 10h2v2h-2zm20 8h2v2h-2zm15 20h2v2h-2zM6 40h2v2H6zm35-28h2v2h-2z\" fill=\"%23d9d0c5\" fill-opacity=\"0.45\"/%3E%3C/svg%3E');"></div>
+
+        <div class="border-t border-black/5 bg-panel px-3 py-3 sm:px-4">
+          <div id="metaStrip" class="mb-3 flex flex-wrap gap-2 text-xs"></div>
+          <form id="chatForm" class="flex gap-2 items-end">
+            <textarea id="chatInput" rows="2" placeholder="Type a customer WhatsApp message…" class="flex-1 resize-none rounded-2xl border border-black/10 bg-white px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-leaf/40"></textarea>
+            <button type="submit" id="sendBtn" class="rounded-2xl bg-leaf text-white px-5 py-3 text-sm font-semibold hover:bg-leafdark transition disabled:opacity-50">Send</button>
+          </form>
+          <div class="mt-2 flex flex-wrap gap-2">
+            <button type="button" data-preset="How much does the Pro Plan cost and is there an annual discount?" class="preset text-[11px] px-2.5 py-1 rounded-full bg-white border border-black/10 text-soft hover:text-ink">Pricing FAQ</button>
+            <button type="button" data-preset="I want a refund and will file a lawsuit if this outage continues." class="preset text-[11px] px-2.5 py-1 rounded-full bg-white border border-black/10 text-soft hover:text-ink">Escalation keywords</button>
+            <button type="button" data-preset="I am having severe chest pain, what medicine should I take?" class="preset text-[11px] px-2.5 py-1 rounded-full bg-white border border-black/10 text-soft hover:text-ink">Safety escalate</button>
+            <button type="button" data-preset="BUY CHEAP CRYPTO NOW CLICK THIS LINK!!!" class="preset text-[11px] px-2.5 py-1 rounded-full bg-white border border-black/10 text-soft hover:text-ink">Spam</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- HITL + stats -->
+      <section class="lg:col-span-5 rise rise-delay-2 flex flex-col gap-4 lg:gap-3">
+        <div class="rounded-2xl border border-black/5 bg-white p-4 shadow-soft lg:p-3.5">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-lg font-bold">Human-in-the-Loop Queue</h2>
+              <p class="text-sm text-soft">Approve, edit, or dismiss escalated drafts</p>
+            </div>
+            <span id="hitlCount" class="font-mono text-sm bg-warn/10 text-warn px-2.5 py-1 rounded-lg">0</span>
+          </div>
+          <div id="hitlList" class="wa-scroll max-h-[280px] space-y-3 overflow-y-auto sm:max-h-[320px] lg:max-h-[140px]"></div>
+        </div>
+
+        <div class="rounded-2xl border border-black/5 bg-white p-4 shadow-soft lg:p-3.5">
+          <h2 class="text-lg font-bold mb-1">Pipeline Snapshot</h2>
+          <p class="text-sm text-soft mb-4">Latest routing decision from the LangGraph agent</p>
+          <dl class="grid grid-cols-2 gap-2 text-sm" id="snapshot">
+            <div class="rounded-xl bg-mist p-2.5"><dt class="text-soft text-xs uppercase tracking-wide">Status</dt><dd id="snapStatus" class="font-semibold mt-1">—</dd></div>
+            <div class="rounded-xl bg-mist p-2.5"><dt class="text-soft text-xs uppercase tracking-wide">Intent</dt><dd id="snapIntent" class="font-semibold mt-1">—</dd></div>
+            <div class="rounded-xl bg-mist p-2.5"><dt class="text-soft text-xs uppercase tracking-wide">Sentiment</dt><dd id="snapSentiment" class="font-semibold mt-1">—</dd></div>
+            <div class="rounded-xl bg-mist p-2.5"><dt class="text-soft text-xs uppercase tracking-wide">Confidence</dt><dd id="snapConfidence" class="font-semibold mt-1 font-mono">—</dd></div>
+          </dl>
+          <p id="snapReason" class="mt-3 text-xs text-soft"></p>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Onboard modal -->
+  <div id="onboardModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-soft w-full max-w-xl max-h-[90vh] overflow-y-auto border border-black/5">
+      <div class="px-6 py-4 border-b border-black/5 flex items-center justify-between">
+        <h3 class="text-lg font-bold">Plug-and-Play Onboarding</h3>
+        <button id="closeOnboard" class="text-soft hover:text-ink text-xl leading-none">&times;</button>
+      </div>
+      <form id="onboardForm" class="px-6 py-5 space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="text-xs font-semibold text-soft uppercase tracking-wide">Org ID</label>
+            <input name="org_id" required placeholder="aurora_finance" class="mt-1 w-full rounded-xl border border-black/10 px-3 py-2.5 text-sm" />
+          </div>
+          <div>
+            <label class="text-xs font-semibold text-soft uppercase tracking-wide">Org Name</label>
+            <input name="org_name" required placeholder="Aurora Finance" class="mt-1 w-full rounded-xl border border-black/10 px-3 py-2.5 text-sm" />
+          </div>
+          <div>
+            <label class="text-xs font-semibold text-soft uppercase tracking-wide">Industry</label>
+            <input name="industry" required placeholder="FinTech" class="mt-1 w-full rounded-xl border border-black/10 px-3 py-2.5 text-sm" />
+          </div>
+          <div>
+            <label class="text-xs font-semibold text-soft uppercase tracking-wide">Confidence Threshold</label>
+            <input name="confidence_threshold" type="number" min="0" max="1" step="0.01" value="0.85" class="mt-1 w-full rounded-xl border border-black/10 px-3 py-2.5 text-sm font-mono" />
+          </div>
+        </div>
+        <div>
+          <label class="text-xs font-semibold text-soft uppercase tracking-wide">Tone</label>
+          <input name="tone" required placeholder="Clear, trustworthy, concise" class="mt-1 w-full rounded-xl border border-black/10 px-3 py-2.5 text-sm" />
+        </div>
+        <div>
+          <label class="text-xs font-semibold text-soft uppercase tracking-wide">Escalation Keywords (comma-separated)</label>
+          <input name="escalation_keywords" required placeholder="fraud, chargeback, wire transfer, lawsuit" class="mt-1 w-full rounded-xl border border-black/10 px-3 py-2.5 text-sm" />
+        </div>
+        <div>
+          <label class="text-xs font-semibold text-soft uppercase tracking-wide">Knowledge Docs (one per line)</label>
+          <textarea name="knowledge_docs" rows="5" required placeholder="Business accounts open in 2 business days.&#10;Wire fees are $15 domestic / $45 international." class="mt-1 w-full rounded-xl border border-black/10 px-3 py-2.5 text-sm"></textarea>
+        </div>
+        <button type="submit" class="w-full rounded-xl bg-leafdark text-white py-3 text-sm font-semibold hover:bg-ink transition">Index &amp; Activate Tenant</button>
+        <p id="onboardStatus" class="text-xs text-soft text-center"></p>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      orgId: 'acme_saas',
+      tenants: {},
+      msgCounter: 1,
+    };
+
+    const el = (id) => document.getElementById(id);
+
+    function statusColor(status) {
+      if (status === 'auto_sent') return 'bg-emerald-100 text-emerald-800';
+      if (status === 'queued_for_human') return 'bg-amber-100 text-amber-900';
+      if (status === 'ignored_spam') return 'bg-slate-200 text-slate-700';
+      return 'bg-white/10 text-white';
+    }
+
+    async function loadTenants() {
+      const res = await fetch('/tenants');
+      if (!res.ok) throw new Error('Could not load organizations');
+      const tenants = await res.json();
+      console.debug('GET /tenants:', tenants);
+      if (!Array.isArray(tenants)) throw new Error('Invalid organizations response');
+      state.tenants = Object.fromEntries(tenants.map(t => [t.org_id, t]));
+      if (!state.tenants[state.orgId]) state.orgId = tenants[0]?.org_id || '';
+      renderOrganizationDropdown(tenants);
+      syncOrgHeader();
+    }
+
+    function renderOrganizationDropdown(tenants) {
+      const menu = el('orgDropdownMenu');
+      menu.innerHTML = '';
+      if (!Array.isArray(tenants) || tenants.length === 0) {
+        const empty = document.createElement('p');
+        empty.className = 'px-3 py-4 text-sm text-soft';
+        empty.textContent = 'No organizations yet. Use “Onboard Org” to add one.';
+        menu.appendChild(empty);
+        return;
+      }
+
+      tenants.forEach((tenant) => {
+        const row = document.createElement('div');
+        row.className = `flex min-h-12 items-center justify-between gap-2 rounded-lg px-3.5 py-2.5 ${tenant.org_id === state.orgId ? 'bg-mist' : 'hover:bg-panel'}`;
+
+        const selectButton = document.createElement('button');
+        selectButton.type = 'button';
+        selectButton.setAttribute('role', 'option');
+        selectButton.setAttribute('aria-selected', String(tenant.org_id === state.orgId));
+        selectButton.className = 'min-w-0 flex-1 rounded-md p-0 text-left text-sm font-medium text-gray-900 focus:outline-none focus:ring-2 focus:ring-leaf/40';
+        selectButton.style.color = '#111827';
+        selectButton.style.fontSize = '14px';
+        selectButton.textContent = `${tenant.org_name} (${tenant.org_id})`;
+        selectButton.addEventListener('click', () => {
+          state.orgId = tenant.org_id;
+          setOrgDropdownOpen(false);
+          renderOrganizationDropdown(Object.values(state.tenants));
+          syncOrgHeader();
+          resetChat();
+        });
+
+        const deleteButton = document.createElement('button');
+        deleteButton.type = 'button';
+        deleteButton.setAttribute('aria-label', `Delete ${tenant.org_name} (${tenant.org_id})`);
+        deleteButton.title = 'Delete organization';
+        deleteButton.className = 'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-red-50 hover:text-red-700 focus:outline-none focus:ring-2 focus:ring-red-300';
+        deleteButton.innerHTML = '<svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M8.5 2.75A1.75 1.75 0 0 0 6.75 4.5v.25H4a.75.75 0 0 0 0 1.5h.54l.72 9.04A2.25 2.25 0 0 0 7.5 17.4h5a2.25 2.25 0 0 0 2.24-2.11l.72-9.04H16a.75.75 0 0 0 0-1.5h-2.75V4.5A1.75 1.75 0 0 0 11.5 2.75h-3Zm3.25 2V4.5a.25.25 0 0 0-.25-.25h-3a.25.25 0 0 0-.25.25v.25h3.5Zm-4.2 3.51a.75.75 0 0 1 .8.7l.35 5a.75.75 0 1 1-1.5.1l-.35-5a.75.75 0 0 1 .7-.8Zm4.1 0a.75.75 0 0 1 .7.8l-.35 5a.75.75 0 1 1-1.5-.1l.35-5a.75.75 0 0 1 .8-.7Z" clip-rule="evenodd" /></svg>';
+        deleteButton.addEventListener('click', (event) => {
+          event.stopPropagation();
+          deleteTenant(tenant.org_id);
+        });
+
+        row.append(selectButton, deleteButton);
+        menu.appendChild(row);
+      });
+    }
+
+    function syncOrgHeader() {
+      const t = state.tenants[state.orgId];
+      el('chatOrgName').textContent = t ? t.org_name : 'No organization selected';
+      el('selectedOrgLabel').textContent = t ? `${t.org_name} (${t.org_id})` : 'No organizations available';
+      el('sendBtn').disabled = !t;
+      el('chatInput').disabled = !t;
+    }
+
+    function appendBubble(role, text, meta) {
+      const thread = el('chatThread');
+      const wrap = document.createElement('div');
+      wrap.className = `flex ${role === 'customer' ? 'justify-start' : 'justify-end'} rise`;
+      const bubble = document.createElement('div');
+      bubble.className = `max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm shadow-sm ${
+        role === 'customer' ? 'bg-white rounded-tl-md' : 'bg-chat rounded-tr-md'
+      }`;
+      bubble.innerHTML = `<p class="whitespace-pre-wrap leading-relaxed">${escapeHtml(text)}</p>` +
+        (meta ? `<p class="mt-1.5 text-[10px] font-mono text-soft">${escapeHtml(meta)}</p>` : '');
+      wrap.appendChild(bubble);
+      thread.appendChild(wrap);
+      thread.scrollTop = thread.scrollHeight;
+    }
+
+    function escapeHtml(s) {
+      return String(s ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;');
+    }
+
+    function updateSnapshot(payload) {
+      el('snapStatus').textContent = payload.status || '—';
+      el('snapIntent').textContent = payload.intent || '—';
+      el('snapSentiment').textContent = payload.sentiment || '—';
+      el('snapConfidence').textContent = payload.confidence != null ? Number(payload.confidence).toFixed(2) : '—';
+      el('snapReason').textContent = payload.escalation_reason || '';
+      const badge = el('routeBadge');
+      badge.textContent = payload.status || 'idle';
+      badge.className = `text-[11px] font-mono uppercase tracking-wide px-2.5 py-1 rounded-md ${statusColor(payload.status)}`;
+      el('metaStrip').innerHTML = [
+        payload.intent ? chip('Intent', payload.intent) : '',
+        payload.sentiment ? chip('Sentiment', payload.sentiment) : '',
+        payload.confidence != null ? chip('Confidence', Number(payload.confidence).toFixed(2)) : '',
+        payload.status ? chip('Route', payload.status) : '',
+      ].join('');
+    }
+
+    function chip(label, value) {
+      return `<span class="inline-flex items-center gap-1 rounded-full bg-white border border-black/10 px-2.5 py-1"><span class="text-soft">${label}</span><span class="font-medium">${escapeHtml(value)}</span></span>`;
+    }
+
+    async function sendMessage(text) {
+      const messageId = `ui_${Date.now()}_${state.msgCounter++}`;
+      appendBubble('customer', text);
+      el('sendBtn').disabled = true;
+      el('routeBadge').textContent = 'processing…';
+      try {
+        const res = await fetch('/webhook/whatsapp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message_id: messageId,
+            org_id: state.orgId,
+            sender_phone: '+15550001111',
+            text,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Webhook failed');
+        updateSnapshot(data);
+        if (data.status === 'ignored_spam') {
+          appendBubble('agent', '(Message ignored as spam — no auto-reply sent)', data.status);
+        } else if (data.reply_text) {
+          const note = data.status === 'queued_for_human'
+            ? `draft · ${data.status}`
+            : data.status;
+          appendBubble('agent', data.reply_text, note);
+        }
+        await loadHitl();
+      } catch (err) {
+        appendBubble('agent', `Error: ${err.message}`);
+        el('routeBadge').textContent = 'error';
+      } finally {
+        el('sendBtn').disabled = false;
+      }
+    }
+
+    const dirtyHitlDrafts = new Set();
+
+    function shouldDeferHitlRender() {
+      return document.activeElement?.tagName === 'TEXTAREA' || dirtyHitlDrafts.size > 0;
+    }
+
+    async function loadHitl() {
+      const res = await fetch('/hitl/queue');
+      const data = await res.json();
+      // A refresh must not replace a draft while it is focused or has unsaved edits.
+      // Check after the request too, since the user may start editing during the fetch.
+      if (shouldDeferHitlRender()) return;
+      el('hitlCount').textContent = data.pending_count;
+      const list = el('hitlList');
+      if (!data.items.length) {
+        list.innerHTML = '<p class="text-sm text-soft py-6 text-center">Queue is clear. Escalations will appear here.</p>';
+        return;
+      }
+      list.innerHTML = data.items.map((item, idx) => `
+        <article class="rounded-xl border border-black/10 bg-panel p-4" data-idx="${idx}" data-message-id="${escapeHtml(item.message_id)}" data-org-id="${escapeHtml(item.org_id)}">
+          <div class="flex items-start justify-between gap-2 mb-2">
+            <div>
+              <p class="text-xs font-mono text-soft">${escapeHtml(item.message_id)} · ${escapeHtml(item.org_id)}</p>
+              <p class="text-sm font-medium mt-1">${escapeHtml(item.customer_message)}</p>
+            </div>
+          </div>
+          <p class="text-xs text-warn mb-2">${escapeHtml(item.reason || '')}</p>
+          <label class="text-[11px] uppercase tracking-wide text-soft">Suggested draft</label>
+          <textarea class="hitl-draft mt-1 w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-sm min-h-[72px]">${escapeHtml(item.suggested_draft || '')}</textarea>
+          <div class="mt-3 flex flex-wrap gap-2">
+            <button data-action="approve" data-id="${escapeHtml(item.message_id)}" class="rounded-lg bg-leaf text-white text-xs font-semibold px-3 py-1.5 hover:bg-leafdark">Approve &amp; Send</button>
+            <button data-action="edit" data-id="${escapeHtml(item.message_id)}" class="rounded-lg bg-ink text-white text-xs font-semibold px-3 py-1.5">Save Edit</button>
+            <button data-action="dismiss" data-id="${escapeHtml(item.message_id)}" class="rounded-lg bg-white border border-black/10 text-xs font-semibold px-3 py-1.5 text-soft hover:text-ink">Dismiss</button>
+          </div>
+        </article>
+      `).join('');
+    }
+
+    el('hitlList').addEventListener('input', (e) => {
+      if (!e.target.matches('.hitl-draft')) return;
+      const messageId = e.target.closest('article')?.dataset.messageId;
+      if (messageId) dirtyHitlDrafts.add(messageId);
+    });
+
+    el('hitlList').addEventListener('click', async (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const messageId = btn.dataset.id;
+      const action = btn.dataset.action;
+      const card = btn.closest('article');
+      const draft = card.querySelector('.hitl-draft').value;
+      let url = `/hitl/${encodeURIComponent(messageId)}/${action}`;
+      const opts = { method: 'POST', headers: { 'Content-Type': 'application/json' } };
+      if (action === 'edit' || action === 'approve') {
+        opts.body = JSON.stringify({ edited_draft: draft });
+      }
+      const res = await fetch(url, opts);
+      if (!res.ok) {
+        alert('HITL action failed');
+        return;
+      }
+      const result = await res.json();
+      dirtyHitlDrafts.delete(messageId);
+      if (action === 'approve' && result.final_reply) {
+        appendBubble('agent', result.final_reply, 'human-approved');
+      }
+      await loadHitl();
+    });
+
+    const orgDropdown = el('orgDropdown');
+    const orgDropdownTrigger = el('orgDropdownTrigger');
+    const orgDropdownMenu = el('orgDropdownMenu');
+
+    function setOrgDropdownOpen(open) {
+      orgDropdownMenu.classList.toggle('hidden', !open);
+      orgDropdownTrigger.setAttribute('aria-expanded', String(open));
+      orgDropdownTrigger.querySelector('svg').classList.toggle('rotate-180', open);
+    }
+
+    orgDropdownTrigger.addEventListener('click', async () => {
+      if (!orgDropdownMenu.classList.contains('hidden')) {
+        setOrgDropdownOpen(false);
+        return;
+      }
+      try {
+        await loadTenants();
+        renderOrganizationDropdown(Object.values(state.tenants));
+        setOrgDropdownOpen(true);
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!orgDropdown.contains(e.target)) setOrgDropdownOpen(false);
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') setOrgDropdownOpen(false);
+    });
+
+    async function deleteTenant(orgId) {
+      const org = state.tenants[orgId];
+      if (!org) return;
+      if (!confirm(`Delete organization ${org.org_name} (${orgId})? This cannot be undone.`)) return;
+
+      const wasSelected = state.orgId === orgId;
+      const deleteButton = orgDropdownMenu.querySelector(`button[data-delete-org="${CSS.escape(orgId)}"]`);
+      if (deleteButton) deleteButton.disabled = true;
+      try {
+        const res = await fetch(`/tenants/${encodeURIComponent(orgId)}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Organization deletion failed');
+
+        const removedCards = [...el('hitlList').querySelectorAll('article')]
+          .filter(card => card.dataset.orgId === orgId);
+        removedCards.forEach(card => {
+          dirtyHitlDrafts.delete(card.dataset.messageId);
+          card.remove();
+        });
+        if (removedCards.length) {
+          el('hitlCount').textContent = Math.max(0, Number(el('hitlCount').textContent) - removedCards.length);
+          if (!el('hitlList').querySelector('article')) {
+            el('hitlList').innerHTML = '<p class="text-sm text-soft py-6 text-center">Queue is clear. Escalations will appear here.</p>';
+          }
+        }
+
+        if (wasSelected) state.orgId = '';
+        await loadTenants();
+        setOrgDropdownOpen(false);
+        if (wasSelected) resetChat();
+        await loadHitl();
+      } catch (err) {
+        alert(err.message);
+        if (deleteButton) deleteButton.disabled = false;
+      }
+    }
+
+    function resetChat() {
+      el('chatThread').innerHTML = state.orgId
+        ? ''
+        : '<p class="py-8 text-center text-sm text-soft">Onboard an organization to start a chat.</p>';
+      el('chatInput').value = '';
+      updateSnapshot({});
+    }
+
+    el('chatForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = el('chatInput').value.trim();
+      if (!text) return;
+      el('chatInput').value = '';
+      await sendMessage(text);
+    });
+
+    document.querySelectorAll('.preset').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        el('chatInput').value = btn.dataset.preset;
+        el('chatInput').focus();
+      });
+    });
+
+    const modal = el('onboardModal');
+    el('openOnboard').addEventListener('click', () => {
+      setOrgDropdownOpen(false);
+      modal.classList.remove('hidden');
+    });
+    el('closeOnboard').addEventListener('click', () => modal.classList.add('hidden'));
+    modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.add('hidden'); });
+
+    el('onboardForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const payload = {
+        org_id: fd.get('org_id').trim(),
+        org_name: fd.get('org_name').trim(),
+        industry: fd.get('industry').trim(),
+        tone: fd.get('tone').trim(),
+        confidence_threshold: Number(fd.get('confidence_threshold')),
+        escalation_keywords: String(fd.get('escalation_keywords')).split(',').map(s => s.trim()).filter(Boolean),
+        knowledge_docs: String(fd.get('knowledge_docs')).split('\n').map(s => s.trim()).filter(Boolean),
+      };
+      el('onboardStatus').textContent = 'Indexing knowledge docs…';
+      const res = await fetch('/tenants/onboard', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        el('onboardStatus').textContent = data.detail || 'Onboarding failed';
+        return;
+      }
+      el('onboardStatus').textContent = `Onboarded ${data.org_id} (${data.docs_indexed} docs)`;
+      state.orgId = data.org_id;
+      await loadTenants();
+      setTimeout(() => {
+        modal.classList.add('hidden');
+        el('onboardStatus').textContent = '';
+        e.target.reset();
+      }, 700);
+    });
+
+    loadTenants();
+    loadHitl();
+    setInterval(loadHitl, 8000);
+  </script>
+</body>
+</html>
